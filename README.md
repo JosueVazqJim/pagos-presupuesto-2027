@@ -148,8 +148,8 @@ La prueba sugiere de 6 a 8 horas. Se priorizó **el ciclo completo de punta a pu
  
 | Hito | Entregable | Estado |
 | --- | --- | --- |
-| 0. Arranque | Repositorio, proyecto base y despliegue inicial en Vercel | ☐ |
-| 1. Datos | Esquema Prisma, migraciones, seguridad y datos ficticios | ☐ |
+| 0. Arranque | Repositorio, proyecto base y despliegue inicial en Vercel | ☑️ |
+| 1. Datos | Esquema Prisma, migraciones, seguridad y datos ficticios | ☑️ |
 | 2. Acceso | Inicio de sesión, roles y navegación por perfil | ☐ |
 | 3. Solicitud | Formulario validado, "Mis solicitudes" con estatus e historial | ☐ |
 | 4. Finanzas | Bandeja, pago con comprobante, rechazo y notificaciones | ☐ |

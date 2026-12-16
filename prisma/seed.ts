@@ -54,11 +54,15 @@ const suppliers = [
   { name: "Logística Ejemplo", rfc: "LEJ180303EF3", bank: "Banorte", accountHolder: "Logística Ejemplo SA de CV", clabe: "072180004567890128" },
 ];
 
+const SUPERVISOR_EMAIL = "supervisor@example.com";
+
+/** El supervisor va primero para poder asignarlo a los solicitantes. */
 const users = [
-  { email: "finanzas@example.com", fullName: "Laura Finanzas", role: Role.FINANZAS, department: "Finanzas" },
-  { email: "ti@example.com", fullName: "Carlos TI", role: Role.SOLICITANTE, department: "TI" },
-  { email: "comercial@example.com", fullName: "Ana Comercial", role: Role.SOLICITANTE, department: "Comercial" },
-  { email: "operaciones@example.com", fullName: "Pedro Operaciones", role: Role.SOLICITANTE, department: "Operaciones" },
+  { email: SUPERVISOR_EMAIL, fullName: "Supervisor Directo", role: Role.SUPERVISOR, department: "Administración", supervisor: null },
+  { email: "finanzas@example.com", fullName: "Laura Finanzas", role: Role.FINANZAS, department: "Finanzas", supervisor: null },
+  { email: "ti@example.com", fullName: "Carlos TI", role: Role.SOLICITANTE, department: "TI", supervisor: SUPERVISOR_EMAIL },
+  { email: "comercial@example.com", fullName: "Ana Comercial", role: Role.SOLICITANTE, department: "Comercial", supervisor: SUPERVISOR_EMAIL },
+  { email: "operaciones@example.com", fullName: "Pedro Operaciones", role: Role.SOLICITANTE, department: "Operaciones", supervisor: SUPERVISOR_EMAIL },
 ];
 
 async function ensureAuthUser(email: string, password: string): Promise<string> {
@@ -130,15 +134,20 @@ async function main() {
     supplierIds.push(record.id);
   }
 
-  // 3. Usuarios en Supabase Auth + perfil con rol y departamento
+  // 3. Usuarios en Supabase Auth + perfil con rol, departamento y supervisor directo
   const profileIds = new Map<string, string>();
   for (const user of users) {
     const id = await ensureAuthUser(user.email, password);
-    const departmentId = departmentIds.get(user.department)!;
+    const profile = {
+      fullName: user.fullName,
+      role: user.role,
+      departmentId: departmentIds.get(user.department)!,
+      supervisorId: user.supervisor ? profileIds.get(user.supervisor)! : null,
+    };
     await prisma.profile.upsert({
       where: { id },
-      update: { fullName: user.fullName, role: user.role, departmentId },
-      create: { id, email: user.email, fullName: user.fullName, role: user.role, departmentId },
+      update: profile,
+      create: { id, email: user.email, ...profile },
     });
     profileIds.set(user.email, id);
   }
@@ -154,11 +163,12 @@ async function main() {
 
   const financeId = profileIds.get("finanzas@example.com")!;
   const samples = [
-    { email: "ti@example.com", supplier: 1, concept: "Licencias de software de oficina", cents: 1_850_000, status: RequestStatus.PAGADA },
-    { email: "ti@example.com", supplier: 1, concept: "Compra de UPS para servidores", cents: 2_665_000, status: RequestStatus.PENDIENTE },
-    { email: "comercial@example.com", supplier: 3, concept: "Envío de equipos de demostración", cents: 450_000, status: RequestStatus.PAGADA },
-    { email: "comercial@example.com", supplier: 0, concept: "Material impreso para congreso", cents: 1_200_000, status: RequestStatus.PENDIENTE },
-    { email: "operaciones@example.com", supplier: 2, concept: "Mantenimiento de instalaciones", cents: 980_000, status: RequestStatus.RECHAZADA },
+    { email: "ti@example.com", supplier: 1, concept: "Licencias de software de oficina", cents: 1_850_000, status: RequestStatus.PAGADA, invoice: InvoiceStatus.REGISTRADA },
+    { email: "ti@example.com", supplier: 1, concept: "Compra de UPS para servidores", cents: 2_665_000, status: RequestStatus.PENDIENTE, invoice: InvoiceStatus.PENDIENTE },
+    { email: "ti@example.com", supplier: 1, concept: "Renovación de equipo de cómputo", cents: 60_000_000, status: RequestStatus.POR_AUTORIZAR, invoice: InvoiceStatus.PENDIENTE },
+    { email: "comercial@example.com", supplier: 3, concept: "Envío de equipos de demostración", cents: 450_000, status: RequestStatus.PAGADA, invoice: InvoiceStatus.NO_APLICA },
+    { email: "comercial@example.com", supplier: 0, concept: "Material impreso para congreso", cents: 1_200_000, status: RequestStatus.PENDIENTE, invoice: InvoiceStatus.REGISTRADA },
+    { email: "operaciones@example.com", supplier: 2, concept: "Mantenimiento de instalaciones", cents: 980_000, status: RequestStatus.RECHAZADA, invoice: InvoiceStatus.REGISTRADA },
   ];
 
   for (const [index, sample] of samples.entries()) {
@@ -166,30 +176,32 @@ async function main() {
     const requester = users.find((user) => user.email === sample.email)!;
     const isPaid = sample.status === RequestStatus.PAGADA;
     const isRejected = sample.status === RequestStatus.RECHAZADA;
+    const hasInvoice = sample.invoice === InvoiceStatus.REGISTRADA;
+    const initialStatus = sample.status === RequestStatus.POR_AUTORIZAR ? RequestStatus.POR_AUTORIZAR : RequestStatus.PENDIENTE;
     const proofPath = isPaid ? `seed/comprobante-${index + 1}.pdf` : null;
 
     if (proofPath) await uploadDemoProof(proofPath);
 
     await prisma.paymentRequest.create({
       data: {
-        invoiceStatus: InvoiceStatus.PENDIENTE,
         status: sample.status,
+        invoiceStatus: sample.invoice,
         fiscalYear: FISCAL_YEAR,
         requesterId,
         departmentId: departmentIds.get(requester.department)!,
         supplierId: supplierIds[sample.supplier],
         concept: sample.concept,
-        invoiceNumber: `DEMO-${String(index + 1).padStart(4, "0")}`,
-        invoiceDate: new Date(`${FISCAL_YEAR}-01-${String(10 + index).padStart(2, "0")}`),
+        invoiceNumber: hasInvoice ? `DEMO-${String(index + 1).padStart(4, "0")}` : null,
+        invoiceDate: hasInvoice ? new Date(`${FISCAL_YEAR}-01-${String(10 + index).padStart(2, "0")}`) : null,
         ...amounts(sample.cents),
         paymentProofPath: proofPath,
         paidAt: isPaid ? new Date() : null,
         rejectionReason: isRejected ? "La cotización no coincide con el monto solicitado." : null,
         events: {
           create: [
-            { actorId: requesterId, fromStatus: null, toStatus: RequestStatus.PENDIENTE, comment: "Solicitud creada" },
-            ...(sample.status !== RequestStatus.PENDIENTE
-              ? [{ actorId: financeId, fromStatus: RequestStatus.PENDIENTE, toStatus: sample.status, comment: isPaid ? "Pago realizado" : "Solicitud rechazada" }]
+            { actorId: requesterId, fromStatus: null, toStatus: initialStatus, comment: "Solicitud creada" },
+            ...(sample.status !== initialStatus
+              ? [{ actorId: financeId, fromStatus: initialStatus, toStatus: sample.status, comment: isPaid ? "Pago realizado" : "Solicitud rechazada" }]
               : []),
           ],
         },
