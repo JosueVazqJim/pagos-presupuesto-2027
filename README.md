@@ -311,8 +311,8 @@ La prueba sugiere de 6 a 8 horas. Se priorizó **el ciclo completo de punta a pu
 | --- | --- | --- |
 | 0. Arranque | Repositorio, proyecto base y despliegue inicial en Vercel | ☑ |
 | 1. Datos | Esquema Prisma, migraciones, restricciones de integridad, seguridad y datos ficticios | ☑ |
-| 2. Acceso | Inicio de sesión, roles, navegación por perfil y dominio con pruebas unitarias | ☐ |
-| 3. Solicitud | Formulario validado, validación contra presupuesto, "Mis solicitudes" con estatus e historial | ☐ |
+| 2. Acceso | Inicio de sesión, roles, navegación por perfil y dominio con pruebas unitarias | ☑ |
+| 3. Solicitud | Formulario validado, validación contra presupuesto, "Mis solicitudes" con estatus e historial | ☑ |
 | 4. Autorización y pago | Autorización del supervisor; bandeja de Finanzas con pago, comprobante, rechazo y notificaciones | ☐ |
 | 5. Presupuesto | Dashboard por departamento | ☐ |
 | 6. Cierre | Documentación y pruebas de punta a punta | ☐ |
