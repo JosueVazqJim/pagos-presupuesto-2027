@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -13,6 +13,15 @@ import { calculateTotals, formatCurrency, toCents } from "../domain/money";
 import { INVOICE_STATUS_LABELS } from "../labels";
 import type { SupplierOption } from "../queries";
 import { INVOICE_STATUS_OPTIONS, VAT_RATE_OPTIONS } from "../schemas";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import {
+  Combobox,
+  ComboboxContent,
+  ComboboxEmpty,
+  ComboboxInput,
+  ComboboxItem,
+  ComboboxList,
+} from "@/components/ui/combobox";
 
 type Props = {
   suppliers: SupplierOption[];
@@ -20,7 +29,19 @@ type Props = {
   hasSupervisor: boolean;
 };
 
+type SupplierItem = { value: string; label: string };
+
 const initialState: CreateRequestFormState = { status: "idle" };
+
+const VAT_ITEMS = VAT_RATE_OPTIONS.map((rate) => ({
+  value: rate,
+  label: rate === "0" ? "Sin IVA" : `${rate} %`,
+}));
+
+const INVOICE_ITEMS = INVOICE_STATUS_OPTIONS.map((status) => ({
+  value: status,
+  label: INVOICE_STATUS_LABELS[status],
+}));
 
 const selectClassName =
   "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -39,7 +60,45 @@ function FieldError({ messages }: { messages?: string[] }) {
   return <p className="text-sm text-destructive">{messages[0]}</p>;
 }
 
-export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props) {
+/**
+ * Con Cache Components, Next.js no desmonta la página al navegar: la oculta con <Activity> y
+ * conserva su estado. Sin este reinicio, al volver a "Nueva solicitud" el formulario seguiría
+ * en estado "success" y su efecto redirigiría otra vez al detalle de la solicitud anterior.
+ *
+ * Tras un registro exitoso, al ocultarse la página se cambia la `key` y el formulario se monta
+ * de nuevo, vacío. Si el usuario sale sin enviar, el borrador se conserva.
+ */
+export function RequestForm(props: Props) {
+  const [formKey, setFormKey] = useState(0);
+  const shouldReset = useRef(false);
+
+  useLayoutEffect(() => {
+    // La limpieza corre cuando Activity oculta la página.
+    return () => {
+      if (shouldReset.current) {
+        shouldReset.current = false;
+        setFormKey((key) => key + 1);
+      }
+    };
+  }, []);
+
+  return (
+    <RequestFormFields
+      key={formKey}
+      {...props}
+      onCreated={() => {
+        shouldReset.current = true;
+      }}
+    />
+  );
+}
+
+function RequestFormFields({
+  suppliers,
+  availableCents,
+  hasSupervisor,
+  onCreated,
+}: Props & { onCreated: () => void }) {
   const router = useRouter();
   const [state, formAction, isPending] = useActionState(createPaymentRequestAction, initialState);
   const [subtotal, setSubtotal] = useState("");
@@ -50,28 +109,50 @@ export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props)
   const exceeds = totals ? exceedsAvailableBudget(totals.totalCents, availableCents) : false;
   const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
 
+  const supplierItems = useMemo<SupplierItem[]>(
+    () =>
+      suppliers.map((supplier) => ({
+        value: supplier.id,
+        label: supplier.bank ? `${supplier.name} · ${supplier.bank}` : `${supplier.name} · sin datos bancarios`,
+      })),
+    [suppliers],
+  );
+  const [supplier, setSupplier] = useState<SupplierItem | null>(null);
+
   useEffect(() => {
     if (state.status === "success") {
+      onCreated();
       toast.success(state.message);
       router.push(`/solicitudes/${state.folio}`);
     }
+    // onCreated cambia en cada render del padre; solo importa reaccionar a un nuevo `state`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, router]);
 
   return (
     <form action={formAction} className="grid gap-5">
       <div className="grid gap-2">
-        <Label htmlFor="supplierId">Proveedor</Label>
-        <select id="supplierId" name="supplierId" required defaultValue="" className={selectClassName}>
-          <option value="" disabled>
-            Selecciona un proveedor
-          </option>
-          {suppliers.map((supplier) => (
-            <option key={supplier.id} value={supplier.id}>
-              {supplier.name}
-              {supplier.bank ? ` · ${supplier.bank}` : " · sin datos bancarios"}
-            </option>
-          ))}
-        </select>
+        <Label htmlFor="supplier">Proveedor</Label>
+        <Combobox
+          items={supplierItems}
+          value={supplier}
+          onValueChange={(item) => setSupplier(item)}
+          itemToStringValue={(item) => item.label}
+        >
+          <ComboboxInput id="supplier" placeholder="Busca por nombre o banco" />
+          <ComboboxContent>
+            <ComboboxEmpty>No se encontró el proveedor.</ComboboxEmpty>
+            <ComboboxList>
+              {(item: SupplierItem) => (
+                <ComboboxItem key={item.value} value={item}>
+                  {item.label}
+                </ComboboxItem>
+              )}
+            </ComboboxList>
+          </ComboboxContent>
+        </Combobox>
+        {/* El servidor recibe el id del proveedor, no el texto visible. */}
+        <input type="hidden" name="supplierId" value={supplier?.value ?? ""} />
         <FieldError messages={errors.supplierId} />
       </div>
 
@@ -97,19 +178,23 @@ export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props)
         </div>
         <div className="grid gap-2">
           <Label htmlFor="vatRate">IVA</Label>
-          <select
-            id="vatRate"
+          <Select
             name="vatRate"
+            items={VAT_ITEMS}
             value={vatRate}
-            onChange={(event) => setVatRate(event.target.value)}
-            className={selectClassName}
+            onValueChange={(value) => value && setVatRate(value)}
           >
-            {VAT_RATE_OPTIONS.map((rate) => (
-              <option key={rate} value={rate}>
-                {rate === "0" ? "Sin IVA" : `${rate} %`}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="vatRate" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {VAT_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         <div className="grid gap-2">
           <span className="text-sm font-medium">Total</span>
@@ -130,19 +215,23 @@ export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props)
       <div className="grid gap-4 sm:grid-cols-3">
         <div className="grid gap-2">
           <Label htmlFor="invoiceStatus">Factura</Label>
-          <select
-            id="invoiceStatus"
+          <Select
             name="invoiceStatus"
+            items={INVOICE_ITEMS}
             value={invoiceStatus}
-            onChange={(event) => setInvoiceStatus(event.target.value)}
-            className={selectClassName}
+            onValueChange={(value) => value && setInvoiceStatus(value)}
           >
-            {INVOICE_STATUS_OPTIONS.map((status) => (
-              <option key={status} value={status}>
-                {INVOICE_STATUS_LABELS[status]}
-              </option>
-            ))}
-          </select>
+            <SelectTrigger id="invoiceStatus" className="w-full">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              {INVOICE_ITEMS.map((item) => (
+                <SelectItem key={item.value} value={item.value}>
+                  {item.label}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
         </div>
         {invoiceStatus === "REGISTRADA" && (
           <>
@@ -172,7 +261,7 @@ export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props)
       )}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={isPending || state.status === "success" || (exceeds && !hasSupervisor)}>
+        <Button type="submit" disabled={isPending || state.status === "success" || !supplier || (exceeds && !hasSupervisor)}>
           {isPending ? "Registrando…" : "Registrar solicitud"}
         </Button>
       </div>
