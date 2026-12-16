@@ -8,7 +8,8 @@ import { RequestHistory } from "@/features/payment-requests/components/request-h
 import { InvoiceStatusBadge, StatusBadge } from "@/features/payment-requests/components/status-badge";
 import { canViewRequest } from "@/features/payment-requests/domain/access";
 import { formatCurrency } from "@/features/payment-requests/domain/money";
-import { getRequestByFolio } from "@/features/payment-requests/queries";
+import { getRequestByFolio, revealSupplierCardNumber } from "@/features/payment-requests/queries";
+import { formatCardNumber, maskCard } from "@/features/payment-requests/domain/card";
 import { RequestActions } from "@/features/payment-requests/components/request-actions";
 import { availableActions } from "@/features/payment-requests/domain/status-machine";
 
@@ -45,6 +46,14 @@ export default async function RequestDetailPage({ params }: Props) {
     requesterSupervisorId: request.requester.supervisorId,
   });
 
+  // Finanzas paga, así que ve la tarjeta completa; los demás solo los últimos 4 dígitos.
+  const { cardLast4 } = request.supplier;
+  let cardLabel = "—";
+  if (cardLast4) {
+    const fullCard = user.role === "FINANZAS" ? await revealSupplierCardNumber(request.supplier.id) : null;
+    cardLabel = fullCard ? formatCardNumber(fullCard) : maskCard(cardLast4);
+  }
+
   const details = [
     { label: "Solicitante", value: `${request.requester.fullName} · ${request.department.name}` },
     { label: "Registrada", value: formatDateTime(request.createdAt) },
@@ -54,6 +63,7 @@ export default async function RequestDetailPage({ params }: Props) {
     { label: "Banco", value: request.supplier.bank ?? "Sin datos bancarios" },
     { label: "Titular", value: request.supplier.accountHolder ?? "—" },
     { label: "CLABE", value: request.supplier.clabe ?? "—" },
+    { label: "Tarjeta", value: cardLabel },
     { label: "Número de factura", value: request.invoiceNumber ?? "—" },
     { label: "Fecha de factura", value: request.invoiceDate ? formatDateOnly(request.invoiceDate) : "—" },
   ];

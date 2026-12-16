@@ -2,6 +2,8 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createClient } from "@supabase/supabase-js";
 import { InvoiceStatus, PrismaClient, RequestStatus, Role } from "../src/generated/prisma/client";
+import { cardLast4, isValidCardNumber } from "../src/features/payment-requests/domain/card";
+import { encryptCardNumber } from "../src/lib/card-crypto";
 
 /**
  * Datos de prueba 100 % ficticios. Es idempotente: se puede ejecutar varias veces
@@ -47,12 +49,20 @@ const departments = [
   { name: "TI", budget: "600000.00" },
 ];
 
+/** Las tarjetas son números de prueba públicos (pasan Luhn, no pertenecen a nadie). */
 const suppliers = [
-  { name: "Papelería y Suministros del Centro", rfc: "PSC200101AB1", bank: "Banamex", accountHolder: "Papelería y Suministros del Centro SA de CV", clabe: "002180001234567896" },
-  { name: "Soluciones Tecnológicas Demo", rfc: "STD190505CD2", bank: "BBVA", accountHolder: "Soluciones Tecnológicas Demo SA de CV", clabe: "012180002345678906" },
-  { name: "Mantenimiento Integral Ficticio", rfc: null, bank: "Santander", accountHolder: "Juan Ejemplo Pérez", clabe: "014180003456789011" },
-  { name: "Logística Ejemplo", rfc: "LEJ180303EF3", bank: "Banorte", accountHolder: "Logística Ejemplo SA de CV", clabe: "072180004567890128" },
+  { name: "Papelería y Suministros del Centro", rfc: "PSC200101AB1", bank: "Banamex", accountHolder: "Papelería y Suministros del Centro SA de CV", clabe: "002180001234567896", card: null },
+  { name: "Soluciones Tecnológicas Demo", rfc: "STD190505CD2", bank: "BBVA", accountHolder: "Soluciones Tecnológicas Demo SA de CV", clabe: "012180002345678906", card: null },
+  { name: "Mantenimiento Integral Ficticio", rfc: null, bank: "Santander", accountHolder: "Juan Ejemplo Pérez", clabe: "014180003456789011", card: "4111111111111111" },
+  { name: "Logística Ejemplo", rfc: "LEJ180303EF3", bank: "Banorte", accountHolder: "Logística Ejemplo SA de CV", clabe: "072180004567890128", card: "5555555555554444" },
 ];
+
+/** Columnas de tarjeta: el número va cifrado y aparte los últimos 4 para mostrarlo enmascarado. */
+function cardColumns(card: string | null) {
+  if (!card) return { cardNumberEncrypted: null, cardLast4: null };
+  if (!isValidCardNumber(card)) throw new Error(`Tarjeta de prueba inválida: termina en ${cardLast4(card)}`);
+  return { cardNumberEncrypted: encryptCardNumber(card), cardLast4: cardLast4(card) };
+}
 
 const SUPERVISOR_EMAIL = "javier@example.com";
 
@@ -126,11 +136,13 @@ async function main() {
 
   // 2. Proveedores con datos bancarios estructurados
   const supplierIds: string[] = [];
-  for (const supplier of suppliers) {
+  for (const { card, ...supplier } of suppliers) {
+    const cardData = cardColumns(card);
     const record = await prisma.supplier.upsert({
       where: { clabe: supplier.clabe },
-      update: {},
-      create: supplier,
+      // Actualiza la tarjeta también en proveedores ya existentes (p. ej. tras agregar la columna).
+      update: cardData,
+      create: { ...supplier, ...cardData },
     });
     supplierIds.push(record.id);
   }

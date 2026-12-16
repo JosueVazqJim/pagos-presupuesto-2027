@@ -1,6 +1,7 @@
 import "server-only";
 import type { InvoiceStatus, Prisma, RequestStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
+import { decryptCardNumber } from "@/lib/card-crypto";
 import { toCents } from "./domain/money";
 import { combineBudgetSummaries, summarizeBudget, type AmountsByStatus, type BudgetSummary } from "./domain/budget";
 
@@ -121,7 +122,8 @@ export async function getRequestByFolio(folio: number) {
       createdAt: true,
       department: { select: { name: true } },
       requester: { select: { id: true, fullName: true, supervisorId: true } },
-      supplier: { select: { name: true, rfc: true, bank: true, accountHolder: true, clabe: true } },
+      // Solo los últimos 4 de la tarjeta; el número completo se pide aparte (revealSupplierCardNumber).
+      supplier: { select: { id: true, name: true, rfc: true, bank: true, accountHolder: true, clabe: true, cardLast4: true } },
       events: {
         orderBy: { createdAt: "asc" },
         select: {
@@ -146,6 +148,18 @@ export async function getRequestByFolio(folio: number) {
 }
 
 export type RequestDetail = NonNullable<Awaited<ReturnType<typeof getRequestByFolio>>>;
+
+/**
+ * Número de tarjeta completo de un proveedor, descifrado. Solo para Finanzas, que es quien paga:
+ * quien llama debe haber verificado el rol. Devuelve null si el proveedor no tiene tarjeta.
+ */
+export async function revealSupplierCardNumber(supplierId: string): Promise<string | null> {
+  const supplier = await prisma.supplier.findUnique({
+    where: { id: supplierId },
+    select: { cardNumberEncrypted: true },
+  });
+  return supplier?.cardNumberEncrypted ? decryptCardNumber(supplier.cardNumberEncrypted) : null;
+}
 
 // ---------------------------------------------------------------------------
 // Bandejas de trabajo

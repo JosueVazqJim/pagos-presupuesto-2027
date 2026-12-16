@@ -258,7 +258,7 @@ erDiagram
     DEPARTMENT { uuid id string name }
     PROFILE { uuid id string fullName enum role uuid departmentId uuid supervisorId }
     BUDGET { uuid id uuid departmentId int fiscalYear decimal assignedAmount }
-    SUPPLIER { uuid id string name string rfc string bank string accountHolder string clabe }
+    SUPPLIER { uuid id string name string rfc string bank string accountHolder string clabe string cardNumberEncrypted string cardLast4 }
     PAYMENT_REQUEST { uuid id int folio enum status enum invoiceStatus decimal subtotal decimal tax decimal total string invoiceNumber date invoiceDate }
     REQUEST_EVENT { uuid id enum fromStatus enum toStatus string comment datetime createdAt }
     NOTIFICATION { uuid id string message datetime readAt }
@@ -268,7 +268,7 @@ Decisiones relevantes del modelo:
 - **Montos con `Decimal(12,2)`**, nunca con punto flotante, para evitar errores de redondeo.
 - **Subtotal + IVA**: el total se calcula en el sistema, no se captura a mano.
 - **El departamento se copia en la solicitud** al crearla: si un colaborador cambia de área, sus gastos históricos siguen en el presupuesto correcto.
-- **Catálogo de proveedores** con datos bancarios estructurados: la CLABE se valida (18 dígitos y dígito verificador). No se almacenan números de tarjeta.
+- **Catálogo de proveedores** con datos bancarios estructurados: la CLABE se valida (18 dígitos y dígito verificador). Para los proveedores que cobran a tarjeta de débito, el número se valida con el algoritmo de Luhn y se guarda **cifrado**, nunca en texto plano (ver Seguridad).
 - **Supervisor directo** como relación entre perfiles: la autorización depende de la relación con el solicitante, no solo del rol.
 - **Restricciones en la base de datos** (`CHECK`) además de la validación del formulario: CLABE válida, montos que cuadran, factura registrada con número y fecha, pago con comprobante y rechazo con motivo. Aunque exista un error en el código, la base no acepta datos inválidos.
 
@@ -279,6 +279,7 @@ Decisiones relevantes del modelo:
 - **Row Level Security** activado en todas las tablas, sin políticas. La aplicación accede con Prisma como dueña de las tablas, por lo que RLS no la afecta; en cambio, cierra por completo la API pública de Supabase, que no expone ningún dato.
 - Las contraseñas de los usuarios de prueba no están en el código: el script de datos iniciales las lee de una variable de entorno.
 - Comprobantes en un bucket privado, accesibles solo mediante URLs firmadas de corta duración.
+- **Tarjetas de proveedores cifradas con AES-256-GCM.** La llave vive en una variable de entorno, no en la base de datos: un respaldo o una filtración de la base no expone las tarjetas. Se guardan aparte los últimos 4 dígitos para mostrarlas enmascaradas (`•••• 4444`). Solo Finanzas, que es quien paga, ve el número completo; se descifra en el servidor únicamente para esa vista.
 - Validación de toda entrada con Zod en el servidor, aunque ya se haya validado en el cliente.
 - Las llaves privadas viven solo en variables de entorno del servidor.
 
@@ -292,7 +293,7 @@ Decisiones relevantes del modelo:
 
 ## 6. Calidad y pruebas
 
-- **Pruebas unitarias del dominio con Vitest:** máquina de estados (incluida la segregación de funciones), cálculo del presupuesto disponible, manejo de dinero en centavos e IVA, y validación de CLABE. Son las reglas de negocio más críticas y, al ser funciones puras, se prueban en milisegundos.
+- **Pruebas unitarias del dominio con Vitest:** máquina de estados (incluida la segregación de funciones), cálculo del presupuesto disponible, manejo de dinero en centavos e IVA, validación de CLABE y de tarjeta (Luhn), y el cifrado de tarjetas (incluido que falle si el texto cifrado se altera o la llave no coincide). Son las reglas de negocio más críticas y, al ser funciones puras, se prueban en milisegundos.
 - **Tipado estricto de extremo a extremo:** los tipos de Prisma y los esquemas de Zod detectan errores en tiempo de compilación.
 - **Integridad en la base de datos:** restricciones `CHECK`, llaves foráneas con `Restrict` e índices únicos.
 
@@ -353,6 +354,7 @@ Llena `.env` con los datos de tu proyecto de Supabase:
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase → Project Settings → API |
 | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | Supabase → Project Settings → API Keys (llave pública) |
 | `SUPABASE_SECRET_KEY` | Supabase → Project Settings → API Keys (llave secreta, solo servidor) |
+| `CARD_ENCRYPTION_KEY` | Se genera con `openssl rand -base64 32`. Cifra las tarjetas de proveedores: guárdala en un lugar seguro, si se pierde las tarjetas no se pueden recuperar |
 
 ```bash
 npx prisma migrate deploy   # crea las tablas

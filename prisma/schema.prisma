@@ -78,14 +78,18 @@ model Budget {
 }
 
 model Supplier {
-  id            String   @id @default(uuid(7)) @db.Uuid
-  name          String
-  rfc           String?
-  bank          String?
-  accountHolder String?  @map("account_holder")
-  clabe         String?  @unique @db.Char(18)
-  isActive      Boolean  @default(true) @map("is_active")
-  createdAt     DateTime @default(now()) @map("created_at")
+  id                  String   @id @default(uuid(7)) @db.Uuid
+  name                String
+  rfc                 String?
+  bank                String?
+  accountHolder       String?  @map("account_holder")
+  clabe               String?  @unique @db.Char(18)
+  /// Número de tarjeta cifrado con AES-256-GCM (src/lib/card-crypto.ts). Nunca en texto plano.
+  cardNumberEncrypted String?  @map("card_number_encrypted")
+  /// Últimos 4 dígitos, para mostrar la tarjeta enmascarada sin descifrarla.
+  cardLast4           String?  @map("card_last4") @db.Char(4)
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
 
   requests PaymentRequest[]
 
