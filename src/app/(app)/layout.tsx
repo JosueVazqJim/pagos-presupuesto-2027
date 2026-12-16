@@ -1,38 +1,44 @@
 import { Suspense } from "react";
 import { requireUser } from "@/lib/auth";
-import { AppHeader } from "@/components/layout/app-header";
+import { AppSidebar } from "@/components/layout/app-sidebar";
+import { NotificationsLink } from "@/components/layout/notifications-link";
+import { Separator } from "@/components/ui/separator";
+import { SidebarInset, SidebarProvider, SidebarTrigger } from "@/components/ui/sidebar";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /**
  * El layout no lee la sesión directamente: con Cache Components, leer cookies fuera de
- * <Suspense> impide prerenderizar la ruta y rompe el build. El encabezado (que sí depende
- * del usuario) va en su propio <Suspense>; cada página usa loading.tsx como estado de carga.
- * La protección no cambia: el proxy exige sesión y cada página llama a requireUser/requireRole.
+ * <Suspense> impide prerenderizar la ruta y rompe el build. Todo lo que depende del usuario
+ * (menú por rol, pie del sidebar, campana) va en su propio <Suspense>; cada página usa
+ * loading.tsx como estado de carga. 
+ * el proxy exige sesión y cada página llama a requireUser/requireRole.
+ *
+ * El sidebar siempre inicia abierto: el ejemplo de shadcn lee una cookie aquí para recordar
+ * su estado entre visitas, pero eso volvería dinámico todo el layout.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
-    <div className="min-h-svh bg-muted/40">
-      <Suspense fallback={<HeaderSkeleton />}>
-        <CurrentUserHeader />
-      </Suspense>
-      {/* Las páginas muestran loading.tsx mientras cargan (también al navegar entre ellas). */}
-      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
-    </div>
+    <SidebarProvider>
+      <AppSidebar />
+      <SidebarInset className="bg-muted/40">
+        <header className="sticky top-0 z-10 flex h-14 shrink-0 items-center gap-2 border-b bg-background px-4">
+          <SidebarTrigger className="-ml-1" aria-label="Mostrar u ocultar el menú" />
+          <Separator orientation="vertical" className="mr-2 data-[orientation=vertical]:h-4" />
+          <span className="text-sm text-muted-foreground">Plataforma de solicitudes de pago</span>
+          <div className="ml-auto">
+            <Suspense fallback={<Skeleton className="size-9 rounded-md" />}>
+              <CurrentUserNotifications />
+            </Suspense>
+          </div>
+        </header>
+        {/* Las páginas muestran loading.tsx mientras cargan (también al navegar entre ellas). */}
+        <main className="mx-auto w-full max-w-6xl px-4 py-6">{children}</main>
+      </SidebarInset>
+    </SidebarProvider>
   );
 }
 
-async function CurrentUserHeader() {
+async function CurrentUserNotifications() {
   const user = await requireUser();
-  return <AppHeader user={user} />;
-}
-
-function HeaderSkeleton() {
-  return (
-    <header className="border-b bg-background">
-      <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-        <Skeleton className="h-8 w-64" />
-        <Skeleton className="h-8 w-40" />
-      </div>
-    </header>
-  );
+  return <NotificationsLink userId={user.id} />;
 }
