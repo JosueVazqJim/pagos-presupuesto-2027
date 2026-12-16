@@ -1,6 +1,5 @@
 import "server-only";
 import { cache } from "react";
-import { io } from "next/cache";
 import { redirect } from "next/navigation";
 import type { Role } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
@@ -27,11 +26,8 @@ export const HOME_BY_ROLE: Record<Role, string> = {
  * `cache` evita repetir la consulta si varios componentes la piden en la misma petición.
  */
 export const getCurrentUser = cache(async (): Promise<SessionUser | null> => {
+  // createSupabaseServerClient ya llama a io(): lo que sigue se ejecuta solo en la petición real.
   const supabase = await createSupabaseServerClient();
-  // getClaims() usa Date.now() para revisar si el token expiró. Con Partial Prefetching
-  // las cookies pueden resolverse durante un prerender, así que io() deja esa lectura
-  // (y la consulta a la base de datos) para el momento de la petición real.
-  await io();
   const { data } = await supabase.auth.getClaims();
   const userId = data?.claims?.sub;
   if (!userId) return null;

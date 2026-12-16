@@ -1,0 +1,5 @@
+/** Resultado explícito para errores esperados de negocio, en lugar de lanzar excepciones. */
+export type Result<T> = { ok: true; data: T } | { ok: false; error: string };
+
+export const ok = <T>(data: T): Result<T> => ({ ok: true, data });
+export const fail = <T = never>(error: string): Result<T> => ({ ok: false, error });

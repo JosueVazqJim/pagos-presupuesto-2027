@@ -1,0 +1,148 @@
+import "server-only";
+import type { InvoiceStatus, Prisma, RequestStatus } from "@/generated/prisma/client";
+import { prisma } from "@/lib/prisma";
+import { summarizeBudget, type AmountsByStatus, type BudgetSummary } from "./domain/budget";
+import { toCents } from "./domain/money";
+
+type DbClient = Prisma.TransactionClient;
+
+/** Convierte un Decimal de Prisma a centavos. Fuera de esta capa solo circulan enteros. */
+export function decimalToCents(value: { toFixed(digits: number): string } | null | undefined): number {
+  return value ? toCents(value.toFixed(2)) : 0;
+}
+
+/** Suma de montos por estatus de un departamento en un ejercicio. La agregación ocurre en SQL. */
+export async function sumAmountsByStatus(
+  db: DbClient,
+  departmentId: string,
+  fiscalYear: number,
+): Promise<AmountsByStatus> {
+  const groups = await db.paymentRequest.groupBy({
+    by: ["status"],
+    where: { departmentId, fiscalYear },
+    _sum: { total: true },
+  });
+
+  return Object.fromEntries(
+    groups.map((group) => [group.status, decimalToCents(group._sum.total)]),
+  ) as AmountsByStatus;
+}
+
+export async function getBudgetSummary(departmentId: string, fiscalYear: number): Promise<BudgetSummary | null> {
+  const budget = await prisma.budget.findUnique({
+    where: { departmentId_fiscalYear: { departmentId, fiscalYear } },
+    select: { assignedAmount: true },
+  });
+  if (!budget) return null;
+
+  const amounts = await sumAmountsByStatus(prisma, departmentId, fiscalYear);
+  return summarizeBudget(decimalToCents(budget.assignedAmount), amounts);
+}
+
+export type SupplierOption = { id: string; name: string; bank: string | null };
+
+export async function listActiveSuppliers(): Promise<SupplierOption[]> {
+  return prisma.supplier.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true, bank: true },
+    orderBy: { name: "asc" },
+  });
+}
+
+export const MY_REQUESTS_PAGE_SIZE = 20;
+
+export type RequestListItem = {
+  folio: number;
+  createdAt: Date;
+  supplierName: string;
+  concept: string;
+  totalCents: number;
+  status: RequestStatus;
+  invoiceStatus: InvoiceStatus;
+};
+
+export async function listMyRequests(
+  requesterId: string,
+  page = 1,
+): Promise<{ items: RequestListItem[]; total: number }> {
+  const where = { requesterId };
+  const [rows, total] = await Promise.all([
+    prisma.paymentRequest.findMany({
+      where,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * MY_REQUESTS_PAGE_SIZE,
+      take: MY_REQUESTS_PAGE_SIZE,
+      select: {
+        folio: true,
+        createdAt: true,
+        concept: true,
+        total: true,
+        status: true,
+        invoiceStatus: true,
+        supplier: { select: { name: true } },
+      },
+    }),
+    prisma.paymentRequest.count({ where }),
+  ]);
+
+  return {
+    total,
+    items: rows.map((row) => ({
+      folio: row.folio,
+      createdAt: row.createdAt,
+      supplierName: row.supplier.name,
+      concept: row.concept,
+      totalCents: decimalToCents(row.total),
+      status: row.status,
+      invoiceStatus: row.invoiceStatus,
+    })),
+  };
+}
+
+export async function getRequestByFolio(folio: number) {
+  const request = await prisma.paymentRequest.findUnique({
+    where: { folio },
+    select: {
+      id: true,
+      folio: true,
+      status: true,
+      invoiceStatus: true,
+      fiscalYear: true,
+      concept: true,
+      invoiceNumber: true,
+      invoiceDate: true,
+      subtotal: true,
+      tax: true,
+      total: true,
+      notes: true,
+      rejectionReason: true,
+      paymentProofPath: true,
+      paidAt: true,
+      createdAt: true,
+      department: { select: { name: true } },
+      requester: { select: { id: true, fullName: true, supervisorId: true } },
+      supplier: { select: { name: true, rfc: true, bank: true, accountHolder: true, clabe: true } },
+      events: {
+        orderBy: { createdAt: "asc" },
+        select: {
+          id: true,
+          fromStatus: true,
+          toStatus: true,
+          comment: true,
+          createdAt: true,
+          actor: { select: { fullName: true } },
+        },
+      },
+    },
+  });
+  if (!request) return null;
+
+  return {
+    ...request,
+    subtotalCents: decimalToCents(request.subtotal),
+    taxCents: decimalToCents(request.tax),
+    totalCents: decimalToCents(request.total),
+  };
+}
+
+export type RequestDetail = NonNullable<Awaited<ReturnType<typeof getRequestByFolio>>>;

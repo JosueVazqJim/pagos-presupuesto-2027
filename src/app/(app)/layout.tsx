@@ -6,7 +6,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 /**
  * El layout no lee la sesión directamente: con Cache Components, leer cookies fuera de
  * <Suspense> impide prerenderizar la ruta y rompe el build. El encabezado (que sí depende
- * del usuario) y cada página se transmiten dentro de su propio <Suspense>.
+ * del usuario) va en su propio <Suspense>; cada página usa loading.tsx como estado de carga.
  * La protección no cambia: el proxy exige sesión y cada página llama a requireUser/requireRole.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
@@ -15,9 +15,8 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
       <Suspense fallback={<HeaderSkeleton />}>
         <CurrentUserHeader />
       </Suspense>
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        <Suspense fallback={<PageSkeleton />}>{children}</Suspense>
-      </main>
+      {/* Las páginas muestran loading.tsx mientras cargan (también al navegar entre ellas). */}
+      <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>
     </div>
   );
 }
@@ -35,14 +34,5 @@ function HeaderSkeleton() {
         <Skeleton className="h-8 w-40" />
       </div>
     </header>
-  );
-}
-
-function PageSkeleton() {
-  return (
-    <section className="space-y-3">
-      <Skeleton className="h-8 w-56" />
-      <Skeleton className="h-4 w-96 max-w-full" />
-    </section>
   );
 }

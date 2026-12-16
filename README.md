@@ -327,7 +327,7 @@ La prueba sugiere de 6 a 8 horas. Se priorizó **el ciclo completo de punta a pu
 | Anticipos y viáticos | Fuera del alcance por definición del área: se gestionan con otro formulario |
 | Solicitudes en dólares | El formato actual las contempla; requiere manejo de tipo de cambio |
 | Integración con el ERP | Exportar los pagos registrados para evitar doble captura |
-| Gestión de usuarios y presupuestos desde la interfaz | Por ahora se cargan mediante el script de datos iniciales |
+| Gestión de usuarios, presupuestos y alta de proveedores desde la interfaz | Por ahora se cargan mediante el script de datos iniciales |
 
 ## 8. Cómo ejecutar el proyecto
 
