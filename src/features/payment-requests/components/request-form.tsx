@@ -1,6 +1,8 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useActionState, useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
+import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -18,7 +20,7 @@ type Props = {
   hasSupervisor: boolean;
 };
 
-const initialState: CreateRequestFormState = {};
+const initialState: CreateRequestFormState = { status: "idle" };
 
 const selectClassName =
   "flex h-9 w-full rounded-md border border-input bg-transparent px-3 py-1 text-sm shadow-xs outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50";
@@ -38,6 +40,7 @@ function FieldError({ messages }: { messages?: string[] }) {
 }
 
 export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props) {
+  const router = useRouter();
   const [state, formAction, isPending] = useActionState(createPaymentRequestAction, initialState);
   const [subtotal, setSubtotal] = useState("");
   const [vatRate, setVatRate] = useState<string>("16");
@@ -45,7 +48,14 @@ export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props)
 
   const totals = previewTotals(subtotal, vatRate);
   const exceeds = totals ? exceedsAvailableBudget(totals.totalCents, availableCents) : false;
-  const errors = state.fieldErrors ?? {};
+  const errors = state.status === "error" ? (state.fieldErrors ?? {}) : {};
+
+  useEffect(() => {
+    if (state.status === "success") {
+      toast.success(state.message);
+      router.push(`/solicitudes/${state.folio}`);
+    }
+  }, [state, router]);
 
   return (
     <form action={formAction} className="grid gap-5">
@@ -155,14 +165,14 @@ export function RequestForm({ suppliers, availableCents, hasSupervisor }: Props)
         <Textarea id="notes" name="notes" maxLength={1000} rows={3} placeholder="Información adicional para Finanzas" />
       </div>
 
-      {state.error && (
+      {state.status === "error" && (
         <p role="alert" className="text-sm text-destructive">
           {state.error}
         </p>
       )}
 
       <div className="flex justify-end">
-        <Button type="submit" disabled={isPending || (exceeds && !hasSupervisor)}>
+        <Button type="submit" disabled={isPending || state.status === "success" || (exceeds && !hasSupervisor)}>
           {isPending ? "Registrando…" : "Registrar solicitud"}
         </Button>
       </div>

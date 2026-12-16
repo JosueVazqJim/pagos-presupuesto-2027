@@ -146,3 +146,85 @@ export async function getRequestByFolio(folio: number) {
 }
 
 export type RequestDetail = NonNullable<Awaited<ReturnType<typeof getRequestByFolio>>>;
+
+// ---------------------------------------------------------------------------
+// Bandejas de trabajo
+// ---------------------------------------------------------------------------
+
+export type InboxItem = RequestListItem & {
+  id: string;
+  requesterId: string;
+  requesterName: string;
+  requesterSupervisorId: string | null;
+  departmentName: string;
+};
+
+const inboxSelect = {
+  id: true,
+  folio: true,
+  createdAt: true,
+  concept: true,
+  total: true,
+  status: true,
+  invoiceStatus: true,
+  requesterId: true,
+  supplier: { select: { name: true } },
+  department: { select: { name: true } },
+  requester: { select: { fullName: true, supervisorId: true } },
+} satisfies Prisma.PaymentRequestSelect;
+
+type InboxRow = Prisma.PaymentRequestGetPayload<{ select: typeof inboxSelect }>;
+
+function toInboxItem(row: InboxRow): InboxItem {
+  return {
+    id: row.id,
+    folio: row.folio,
+    createdAt: row.createdAt,
+    supplierName: row.supplier.name,
+    concept: row.concept,
+    totalCents: decimalToCents(row.total),
+    status: row.status,
+    invoiceStatus: row.invoiceStatus,
+    requesterId: row.requesterId,
+    requesterName: row.requester.fullName,
+    requesterSupervisorId: row.requester.supervisorId,
+    departmentName: row.department.name,
+  };
+}
+
+/** Solicitudes del equipo de un supervisor que esperan su autorización (las más antiguas primero). */
+export async function listPendingAuthorizations(supervisorId: string): Promise<InboxItem[]> {
+  const rows = await prisma.paymentRequest.findMany({
+    where: { status: "POR_AUTORIZAR", requester: { supervisorId } },
+    orderBy: { createdAt: "asc" },
+    select: inboxSelect,
+  });
+  return rows.map(toInboxItem);
+}
+
+export const FINANCE_INBOX_PAGE_SIZE = 20;
+
+/** Bandeja de Finanzas filtrada por estatus. Las pendientes se muestran de la más antigua a la más reciente. */
+export async function listFinanceInbox(
+  status: RequestStatus | "TODAS",
+  page = 1,
+): Promise<{ items: InboxItem[]; total: number }> {
+  const where = status === "TODAS" ? {} : { status };
+  const [rows, total] = await Promise.all([
+    prisma.paymentRequest.findMany({
+      where,
+      orderBy: { createdAt: status === "PENDIENTE" ? "asc" : "desc" },
+      skip: (page - 1) * FINANCE_INBOX_PAGE_SIZE,
+      take: FINANCE_INBOX_PAGE_SIZE,
+      select: inboxSelect,
+    }),
+    prisma.paymentRequest.count({ where }),
+  ]);
+  return { items: rows.map(toInboxItem), total };
+}
+
+/** Conteo por estatus para las pestañas de la bandeja. */
+export async function countRequestsByStatus(): Promise<Partial<Record<RequestStatus, number>>> {
+  const groups = await prisma.paymentRequest.groupBy({ by: ["status"], _count: { _all: true } });
+  return Object.fromEntries(groups.map((group) => [group.status, group._count._all]));
+}

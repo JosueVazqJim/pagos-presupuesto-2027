@@ -3,6 +3,7 @@ import type { Role } from "@/generated/prisma/client";
 import type { SessionUser } from "@/lib/auth";
 import { signOut } from "@/features/auth/actions";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { NotificationsLink } from "@/components/layout/notifications-link";
 
 type NavItem = { href: string; label: string; roles: Role[] };
 
@@ -34,6 +35,7 @@ export function AppHeader({ user }: { user: SessionUser }) {
           ))}
         </nav>
         <div className="flex items-center gap-3 text-sm">
+        <NotificationsLink userId={user.id} />
           <div className="text-right leading-tight">
             <p className="font-medium">{user.fullName}</p>
             <p className="text-muted-foreground">

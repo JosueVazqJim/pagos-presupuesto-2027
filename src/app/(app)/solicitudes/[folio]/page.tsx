@@ -9,6 +9,8 @@ import { InvoiceStatusBadge, StatusBadge } from "@/features/payment-requests/com
 import { canViewRequest } from "@/features/payment-requests/domain/access";
 import { formatCurrency } from "@/features/payment-requests/domain/money";
 import { getRequestByFolio } from "@/features/payment-requests/queries";
+import { RequestActions } from "@/features/payment-requests/components/request-actions";
+import { availableActions } from "@/features/payment-requests/domain/status-machine";
 
 type Props = { params: Promise<{ folio: string }> };
 
@@ -36,6 +38,13 @@ export default async function RequestDetailPage({ params }: Props) {
     notFound();
   }
 
+  const actions = availableActions(request.status, {
+    actorId: user.id,
+    actorRole: user.role,
+    requesterId: request.requester.id,
+    requesterSupervisorId: request.requester.supervisorId,
+  });
+
   const details = [
     { label: "Solicitante", value: `${request.requester.fullName} · ${request.department.name}` },
     { label: "Registrada", value: formatDateTime(request.createdAt) },
@@ -60,10 +69,27 @@ export default async function RequestDetailPage({ params }: Props) {
             <InvoiceStatusBadge status={request.invoiceStatus} />
           </div>
         </div>
-        <Link href="/solicitudes" className={buttonVariants({ variant: "outline" })}>
-          Volver
-        </Link>
+        <div className="flex flex-wrap items-center gap-2">
+          <RequestActions requestId={request.id} folio={request.folio} actions={actions} size="default" />
+          <Link href="/solicitudes" className={buttonVariants({ variant: "outline" })}>
+            Volver
+          </Link>
+        </div>
       </div>
+
+      {request.paymentProofPath && (
+        <p className="flex flex-wrap items-center gap-3 rounded-md border bg-background p-3 text-sm">
+          <span>Pagada el {request.paidAt ? formatDateTime(request.paidAt) : "—"}.</span>
+          <a
+            href={`/solicitudes/${request.folio}/comprobante`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className={buttonVariants({ variant: "outline", size: "sm" })}
+          >
+            Ver comprobante
+          </a>
+        </p>
+      )}
 
       {request.rejectionReason && (
         <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 p-3 text-sm">

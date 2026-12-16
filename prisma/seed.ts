@@ -63,6 +63,7 @@ const users = [
   { email: "ti@example.com", fullName: "Carlos TI", role: Role.SOLICITANTE, department: "TI", supervisor: SUPERVISOR_EMAIL },
   { email: "comercial@example.com", fullName: "Ana Comercial", role: Role.SOLICITANTE, department: "Comercial", supervisor: SUPERVISOR_EMAIL },
   { email: "operaciones@example.com", fullName: "Pedro Operaciones", role: Role.SOLICITANTE, department: "Operaciones", supervisor: SUPERVISOR_EMAIL },
+  { email: "tesoreria@example.com", fullName: "Jorge Tesorería", role: Role.FINANZAS, department: "Finanzas", supervisor: null },
 ];
 
 async function ensureAuthUser(email: string, password: string): Promise<string> {
