@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 import { createClient } from "@supabase/supabase-js";
-import { PrismaClient, RequestStatus, RequestType, Role } from "../src/generated/prisma/client";
+import { InvoiceStatus, PrismaClient, RequestStatus, Role } from "../src/generated/prisma/client";
 
 /**
  * Datos de prueba 100 % ficticios. Es idempotente: se puede ejecutar varias veces
@@ -172,7 +172,7 @@ async function main() {
 
     await prisma.paymentRequest.create({
       data: {
-        type: RequestType.PAGO_PROVEEDOR,
+        invoiceStatus: InvoiceStatus.PENDIENTE,
         status: sample.status,
         fiscalYear: FISCAL_YEAR,
         requesterId,

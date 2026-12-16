@@ -14,18 +14,21 @@ datasource db {
 
 enum Role {
   SOLICITANTE
+  SUPERVISOR
   FINANZAS
 }
 
 enum RequestStatus {
+  POR_AUTORIZAR
   PENDIENTE
   PAGADA
   RECHAZADA
 }
 
-enum RequestType {
-  PAGO_PROVEEDOR
-  ANTICIPO_VIATICOS
+enum InvoiceStatus {
+  REGISTRADA
+  PENDIENTE
+  NO_APLICA
 }
 
 model Department {
@@ -48,13 +51,17 @@ model Profile {
   role         Role     @default(SOLICITANTE)
   departmentId String   @map("department_id") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at")
+  supervisorId String?  @map("supervisor_id") @db.Uuid
 
+  supervisor    Profile?         @relation("SupervisorReports", fields: [supervisorId], references: [id], onDelete: SetNull)
+  reports       Profile[]        @relation("SupervisorReports")
   department    Department       @relation(fields: [departmentId], references: [id], onDelete: Restrict)
   requests      PaymentRequest[]
   events        RequestEvent[]
   notifications Notification[]
 
   @@index([departmentId])
+  @@index([supervisorId])
   @@map("profiles")
 }
 
@@ -74,9 +81,9 @@ model Supplier {
   id            String   @id @default(uuid(7)) @db.Uuid
   name          String
   rfc           String?
-  bank          String
-  accountHolder String   @map("account_holder")
-  clabe         String   @unique @db.Char(18)
+  bank          String?
+  accountHolder String?  @map("account_holder")
+  clabe         String?  @unique @db.Char(18)
   isActive      Boolean  @default(true) @map("is_active")
   createdAt     DateTime @default(now()) @map("created_at")
 
@@ -88,8 +95,8 @@ model Supplier {
 model PaymentRequest {
   id               String        @id @default(uuid(7)) @db.Uuid
   folio            Int           @unique @default(autoincrement())
-  type             RequestType
-  status           RequestStatus @default(PENDIENTE)
+  invoiceStatus    InvoiceStatus @map("invoice_status")
+  status           RequestStatus
   fiscalYear       Int           @map("fiscal_year")
   requesterId      String        @map("requester_id") @db.Uuid
   departmentId     String        @map("department_id") @db.Uuid
