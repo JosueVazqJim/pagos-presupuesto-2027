@@ -23,6 +23,7 @@ export function InboxTable({ items, user, emptyMessage }: Props) {
           <TableHead>Folio</TableHead>
           <TableHead>Fecha</TableHead>
           <TableHead>Solicitante</TableHead>
+          <TableHead>Departamento</TableHead>
           <TableHead>Proveedor / concepto</TableHead>
           <TableHead className="text-right">Total</TableHead>
           <TableHead>Estatus</TableHead>
@@ -41,10 +42,8 @@ export function InboxTable({ items, user, emptyMessage }: Props) {
               </Link>
             </TableCell>
             <TableCell className="whitespace-nowrap">{formatDateTime(item.createdAt)}</TableCell>
-            <TableCell>
-              <p>{item.requesterName}</p>
-              <p className="text-sm text-muted-foreground">{item.departmentName}</p>
-            </TableCell>
+            <TableCell>{item.requesterName}</TableCell>
+            <TableCell>{item.departmentName}</TableCell>
             <TableCell className="max-w-72">
               <p className="truncate">{item.supplierName}</p>
               <p className="truncate text-sm text-muted-foreground">{item.concept}</p>
