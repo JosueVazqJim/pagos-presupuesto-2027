@@ -41,3 +41,19 @@ export function summarizeBudget(assignedCents: number, amounts: AmountsByStatus)
 export function exceedsAvailableBudget(totalCents: number, availableCents: number): boolean {
   return totalCents > availableCents;
 }
+
+/** Consolida varios presupuestos (por ejemplo, todos los departamentos) en un solo resumen. */
+export function combineBudgetSummaries(summaries: BudgetSummary[]): BudgetSummary {
+  const assignedCents = summaries.reduce((total, summary) => total + summary.assignedCents, 0);
+  const committedCents = summaries.reduce((total, summary) => total + summary.committedCents, 0);
+  const exercisedCents = summaries.reduce((total, summary) => total + summary.exercisedCents, 0);
+  const usedCents = committedCents + exercisedCents;
+
+  return {
+    assignedCents,
+    committedCents,
+    exercisedCents,
+    availableCents: assignedCents - usedCents,
+    usedPercent: assignedCents > 0 ? Math.round((usedCents / assignedCents) * 100) : 0,
+  };
+}

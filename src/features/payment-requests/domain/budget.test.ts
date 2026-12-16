@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { exceedsAvailableBudget, summarizeBudget } from "./budget";
+import { combineBudgetSummaries, exceedsAvailableBudget, summarizeBudget } from "./budget";
 
 describe("summarizeBudget", () => {
   it("calcula comprometido, ejercido y disponible", () => {
@@ -41,5 +41,30 @@ describe("exceedsAvailableBudget", () => {
 
   it("detecta cuando se excede por un centavo", () => {
     expect(exceedsAvailableBudget(40_001, 40_000)).toBe(true);
+  });
+});
+
+describe("combineBudgetSummaries", () => {
+  it("suma los presupuestos y recalcula el porcentaje usado sobre el total", () => {
+    const ti = summarizeBudget(100_000, { PAGADA: 50_000 });
+    const comercial = summarizeBudget(300_000, { PENDIENTE: 50_000 });
+
+    expect(combineBudgetSummaries([ti, comercial])).toEqual({
+      assignedCents: 400_000,
+      committedCents: 50_000,
+      exercisedCents: 50_000,
+      availableCents: 300_000,
+      usedPercent: 25,
+    });
+  });
+
+  it("devuelve ceros si no hay presupuestos", () => {
+    expect(combineBudgetSummaries([])).toEqual({
+      assignedCents: 0,
+      committedCents: 0,
+      exercisedCents: 0,
+      availableCents: 0,
+      usedPercent: 0,
+    });
   });
 });

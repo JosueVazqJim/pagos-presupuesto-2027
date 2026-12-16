@@ -1,8 +1,8 @@
 import "server-only";
 import type { InvoiceStatus, Prisma, RequestStatus } from "@/generated/prisma/client";
 import { prisma } from "@/lib/prisma";
-import { summarizeBudget, type AmountsByStatus, type BudgetSummary } from "./domain/budget";
 import { toCents } from "./domain/money";
+import { combineBudgetSummaries, summarizeBudget, type AmountsByStatus, type BudgetSummary } from "./domain/budget";
 
 type DbClient = Prisma.TransactionClient;
 
@@ -227,4 +227,47 @@ export async function listFinanceInbox(
 export async function countRequestsByStatus(): Promise<Partial<Record<RequestStatus, number>>> {
   const groups = await prisma.paymentRequest.groupBy({ by: ["status"], _count: { _all: true } });
   return Object.fromEntries(groups.map((group) => [group.status, group._count._all]));
+}
+
+// ---------------------------------------------------------------------------
+// Dashboard de presupuesto
+// ---------------------------------------------------------------------------
+
+export type DepartmentBudget = { departmentId: string; name: string; summary: BudgetSummary };
+
+/**
+ * Presupuesto por departamento en un ejercicio fiscal.
+ * Dos consultas en total, sin importar cuántos departamentos o solicitudes existan:
+ * los montos se agregan en SQL (groupBy) y se combinan en memoria con las reglas del dominio.
+ */
+export async function getBudgetDashboard(
+  fiscalYear: number,
+): Promise<{ departments: DepartmentBudget[]; totals: BudgetSummary }> {
+  const [budgets, groups] = await Promise.all([
+    prisma.budget.findMany({
+      where: { fiscalYear },
+      select: { departmentId: true, assignedAmount: true, department: { select: { name: true } } },
+      orderBy: { department: { name: "asc" } },
+    }),
+    prisma.paymentRequest.groupBy({
+      by: ["departmentId", "status"],
+      where: { fiscalYear },
+      _sum: { total: true },
+    }),
+  ]);
+
+  const amountsByDepartment = new Map<string, AmountsByStatus>();
+  for (const group of groups) {
+    const amounts = amountsByDepartment.get(group.departmentId) ?? {};
+    amounts[group.status] = decimalToCents(group._sum.total);
+    amountsByDepartment.set(group.departmentId, amounts);
+  }
+
+  const departments = budgets.map((budget) => ({
+    departmentId: budget.departmentId,
+    name: budget.department.name,
+    summary: summarizeBudget(decimalToCents(budget.assignedAmount), amountsByDepartment.get(budget.departmentId) ?? {}),
+  }));
+
+  return { departments, totals: combineBudgetSummaries(departments.map((department) => department.summary)) };
 }
