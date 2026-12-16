@@ -54,13 +54,13 @@ const suppliers = [
   { name: "Logística Ejemplo", rfc: "LEJ180303EF3", bank: "Banorte", accountHolder: "Logística Ejemplo SA de CV", clabe: "072180004567890128" },
 ];
 
-const SUPERVISOR_EMAIL = "supervisor@example.com";
+const SUPERVISOR_EMAIL = "javier@example.com";
 
 /** El supervisor va primero para poder asignarlo a los solicitantes. */
 const users = [
-  { email: SUPERVISOR_EMAIL, fullName: "Supervisor Directo", role: Role.SUPERVISOR, department: "Administración", supervisor: null },
+  { email: SUPERVISOR_EMAIL, fullName: "Javier Vera", role: Role.SUPERVISOR, department: "Administración", supervisor: null },
   { email: "finanzas@example.com", fullName: "Laura Finanzas", role: Role.FINANZAS, department: "Finanzas", supervisor: null },
-  { email: "ti@example.com", fullName: "Carlos TI", role: Role.SOLICITANTE, department: "TI", supervisor: SUPERVISOR_EMAIL },
+  { email: "cristian@example.com", fullName: "Cristian Canales", role: Role.SOLICITANTE, department: "TI", supervisor: SUPERVISOR_EMAIL },
   { email: "comercial@example.com", fullName: "Ana Comercial", role: Role.SOLICITANTE, department: "Comercial", supervisor: SUPERVISOR_EMAIL },
   { email: "operaciones@example.com", fullName: "Pedro Operaciones", role: Role.SOLICITANTE, department: "Operaciones", supervisor: SUPERVISOR_EMAIL },
   { email: "tesoreria@example.com", fullName: "Jorge Tesorería", role: Role.FINANZAS, department: "Finanzas", supervisor: null },
@@ -164,13 +164,19 @@ async function main() {
 
   const financeId = profileIds.get("finanzas@example.com")!;
   const samples = [
-    { email: "ti@example.com", supplier: 1, concept: "Licencias de software de oficina", cents: 1_850_000, status: RequestStatus.PAGADA, invoice: InvoiceStatus.REGISTRADA },
-    { email: "ti@example.com", supplier: 1, concept: "Compra de UPS para servidores", cents: 2_665_000, status: RequestStatus.PENDIENTE, invoice: InvoiceStatus.PENDIENTE },
-    { email: "ti@example.com", supplier: 1, concept: "Renovación de equipo de cómputo", cents: 60_000_000, status: RequestStatus.POR_AUTORIZAR, invoice: InvoiceStatus.PENDIENTE },
+    { email: "cristian@example.com", supplier: 1, concept: "Licencias de software de oficina", cents: 1_850_000, status: RequestStatus.PAGADA, invoice: InvoiceStatus.REGISTRADA },
+    { email: "cristian@example.com", supplier: 1, concept: "Compra de UPS para servidores", cents: 2_665_000, status: RequestStatus.PENDIENTE, invoice: InvoiceStatus.PENDIENTE },
+    { email: "cristian@example.com", supplier: 1, concept: "Renovación de equipo de cómputo", cents: 60_000_000, status: RequestStatus.POR_AUTORIZAR, invoice: InvoiceStatus.PENDIENTE },
     { email: "comercial@example.com", supplier: 3, concept: "Envío de equipos de demostración", cents: 450_000, status: RequestStatus.PAGADA, invoice: InvoiceStatus.NO_APLICA },
     { email: "comercial@example.com", supplier: 0, concept: "Material impreso para congreso", cents: 1_200_000, status: RequestStatus.PENDIENTE, invoice: InvoiceStatus.REGISTRADA },
     { email: "operaciones@example.com", supplier: 2, concept: "Mantenimiento de instalaciones", cents: 980_000, status: RequestStatus.RECHAZADA, invoice: InvoiceStatus.REGISTRADA },
   ];
+
+  // Falla con un mensaje claro si una solicitud de ejemplo apunta a un correo que no está en `users`.
+  const unknownEmails = samples.map((sample) => sample.email).filter((email) => !profileIds.has(email));
+  if (unknownEmails.length > 0) {
+    throw new Error(`Solicitudes de ejemplo con usuarios que no existen en \`users\`: ${[...new Set(unknownEmails)].join(", ")}`);
+  }
 
   for (const [index, sample] of samples.entries()) {
     const requesterId = profileIds.get(sample.email)!;

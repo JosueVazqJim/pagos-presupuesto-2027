@@ -15,7 +15,7 @@ export const STATUS_BADGE_VARIANT: Record<RequestStatus, "default" | "secondary"
 };
 
 export const INVOICE_STATUS_LABELS: Record<InvoiceStatus, string> = {
-  REGISTRADA: "Registrada",
-  PENDIENTE: "Pendiente",
-  NO_APLICA: "No aplica",
+  REGISTRADA: "Factura registrada",
+  PENDIENTE: "Factura Pendiente",
+  NO_APLICA: "Factura No aplica",
 };
