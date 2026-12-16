@@ -2,7 +2,7 @@
 
 Aplicación web que reemplaza el flujo actual de solicitudes de pago (hoja de Excel + correo electrónico) por un proceso centralizado, trazable y seguro, con control del presupuesto por departamento en tiempo real.
 
-- **Aplicación en línea:** `https://<tu-app>.vercel.app`
+- **Aplicación en línea:** `https://pagos-presupuesto-2027.vercel.app`
 - **Repositorio:** `https://github.com/<usuario>/pagos-presupuesto-2027`
 - **Accesos de prueba:** se comparten por privado (un usuario por perfil).
 
