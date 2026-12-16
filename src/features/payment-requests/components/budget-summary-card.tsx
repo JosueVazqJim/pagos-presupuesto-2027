@@ -1,6 +1,7 @@
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import type { BudgetSummary } from "../domain/budget";
 import { formatCurrency } from "../domain/money";
+import { Progress } from "@/components/ui/progress";
 
 type Props = { departmentName: string; fiscalYear: number; summary: BudgetSummary };
 
@@ -28,6 +29,18 @@ export function BudgetSummaryCard({ departmentName, fiscalYear, summary }: Props
             </div>
           ))}
         </dl>
+        <div className="mt-4 grid gap-2">
+        <div className="flex justify-between text-sm">
+          <span className="text-muted-foreground">Presupuesto usado</span>
+          <span className={`tabular-nums ${summary.availableCents < 0 ? "font-medium text-destructive" : ""}`}>
+            {summary.usedPercent} %
+          </span>
+        </div>
+        <Progress
+          value={Math.min(100, summary.usedPercent)}
+          aria-label={`Presupuesto usado: ${summary.usedPercent} %`}
+        />
+      </div>
       </CardContent>
     </Card>
   );
